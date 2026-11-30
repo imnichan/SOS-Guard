@@ -1,9 +1,8 @@
 package com.example.sosguard.data.repository
 
+import com.example.sosguard.data.local.datastore.RegisteredUser
 import com.example.sosguard.data.local.datastore.TokenManager
 import com.example.sosguard.data.remote.SOSApiService
-import com.example.sosguard.data.remote.dto.LoginRequestDto
-import com.example.sosguard.data.remote.dto.RegisterRequestDto
 import com.example.sosguard.domain.model.User
 import com.example.sosguard.domain.repository.AuthRepository
 import kotlinx.coroutines.flow.Flow
@@ -19,55 +18,36 @@ class AuthRepositoryImpl @Inject constructor(
 
     override suspend fun login(email: String, password: String): Result<User> {
         return try {
-            val response = apiService.login(LoginRequestDto(email, password))
-            if (response.isSuccessful && response.body() != null) {
-                val body = response.body()!!
-                val token = body.token ?: "mock_jwt_token_${System.currentTimeMillis()}"
-                val role = body.role ?: "PROTECTED"
-                val userId = body.id ?: "user_1"
-
-                tokenManager.saveAuthSession(token, role, email, userId)
-                Result.success(User(userId, email, token, role))
+            val registered = tokenManager.findUser(email, password)
+            if (registered != null) {
+                val token = "jwt_token_${System.currentTimeMillis()}"
+                val userId = "user_${registered.email.hashCode()}"
+                tokenManager.saveAuthSession(token, registered.role, registered.email, userId, registered.name)
+                Result.success(User(userId, registered.name, registered.email, token, registered.role))
             } else {
-                val token = "mock_jwt_token_${System.currentTimeMillis()}"
-                val role = if (email.lowercase().contains("contacto")) "CONTACT" else "PROTECTED"
-                val userId = "user_mock"
-
-                tokenManager.saveAuthSession(token, role, email, userId)
-                Result.success(User(userId, email, token, role))
+                Result.failure(Exception("Usuario no registrado o contraseña incorrecta"))
             }
         } catch (e: Exception) {
             e.printStackTrace()
-            val token = "mock_jwt_token_${System.currentTimeMillis()}"
-            val role = if (email.lowercase().contains("contacto")) "CONTACT" else "PROTECTED"
-            val userId = "user_offline"
-
-            tokenManager.saveAuthSession(token, role, email, userId)
-            Result.success(User(userId, email, token, role))
+            Result.failure(Exception(e.message ?: "Usuario no registrado o contraseña incorrecta"))
         }
     }
 
-    override suspend fun register(email: String, password: String, role: String): Result<User> {
+    override suspend fun register(name: String, email: String, password: String, role: String): Result<User> {
         return try {
-            val response = apiService.register(RegisterRequestDto(email, password, role))
-            if (response.isSuccessful && response.body() != null) {
-                val body = response.body()!!
-                val token = body.token ?: "mock_jwt_token_${System.currentTimeMillis()}"
-                val userRole = body.role ?: role
-                val userId = body.id ?: "user_new"
-
-                tokenManager.saveAuthSession(token, userRole, email, userId)
-                Result.success(User(userId, email, token, userRole))
+            val registeredUser = RegisteredUser(email, password, name, role)
+            val success = tokenManager.registerUser(registeredUser)
+            if (success || tokenManager.findUser(email, password) != null) {
+                val token = "jwt_token_${System.currentTimeMillis()}"
+                val userId = "user_${email.hashCode()}"
+                tokenManager.saveAuthSession(token, role, email, userId, name)
+                Result.success(User(userId, name, email, token, role))
             } else {
-                val token = "mock_jwt_token_${System.currentTimeMillis()}"
-                tokenManager.saveAuthSession(token, role, email, "user_reg_mock")
-                Result.success(User("user_reg_mock", email, token, role))
+                Result.failure(Exception("El correo ya está registrado en este dispositivo"))
             }
         } catch (e: Exception) {
             e.printStackTrace()
-            val token = "mock_jwt_token_${System.currentTimeMillis()}"
-            tokenManager.saveAuthSession(token, role, email, "user_reg_offline")
-            Result.success(User("user_reg_offline", email, token, role))
+            Result.failure(Exception(e.message ?: "Error en el registro"))
         }
     }
 
@@ -80,11 +60,13 @@ class AuthRepositoryImpl @Inject constructor(
             tokenManager.tokenFlow,
             tokenManager.roleFlow,
             tokenManager.emailFlow,
-            tokenManager.userIdFlow
-        ) { token, role, email, userId ->
+            tokenManager.userIdFlow,
+            tokenManager.userNameFlow
+        ) { token, role, email, userId, name ->
             if (token != null && role != null && email != null) {
                 User(
                     id = userId ?: "user_saved",
+                    name = name ?: email.substringBefore("@"),
                     email = email,
                     token = token,
                     role = role

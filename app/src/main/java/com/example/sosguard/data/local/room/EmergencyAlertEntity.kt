@@ -12,7 +12,10 @@ data class EmergencyAlertEntity(
     val longitude: Double,
     val mapsUrl: String,
     val status: String,
-    val message: String
+    val message: String,
+    val senderName: String,
+    val senderEmail: String,
+    val authorizedContactEmails: String
 )
 
 fun EmergencyAlertEntity.toDomain(): EmergencyAlert {
@@ -23,7 +26,10 @@ fun EmergencyAlertEntity.toDomain(): EmergencyAlert {
         longitude = longitude,
         mapsUrl = mapsUrl,
         status = status,
-        message = message
+        message = message,
+        senderName = senderName,
+        senderEmail = senderEmail,
+        authorizedContactEmails = authorizedContactEmails
     )
 }
 
@@ -35,6 +41,9 @@ fun EmergencyAlert.toEntity(): EmergencyAlertEntity {
         longitude = longitude,
         mapsUrl = mapsUrl,
         status = status,
-        message = message
+        message = message,
+        senderName = senderName,
+        senderEmail = senderEmail,
+        authorizedContactEmails = authorizedContactEmails
     )
 }

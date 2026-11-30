@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -36,12 +37,24 @@ class HomeViewModel @Inject constructor(
             initialValue = null
         )
 
-    val alertsFeed: StateFlow<List<EmergencyAlert>> = emergencyRepository.getAlertHistory()
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
+    val alertsFeed: StateFlow<List<EmergencyAlert>> = combine(
+        authRepository.getSavedUser(),
+        emergencyRepository.getAlertHistory()
+    ) { user, allAlerts ->
+        val contactEmail = user?.email?.lowercase() ?: ""
+        if (contactEmail.isBlank()) {
+            emptyList()
+        } else {
+            allAlerts.filter { alert ->
+                val authorized = alert.authorizedContactEmails.lowercase()
+                authorized.contains(contactEmail)
+            }
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
 
     private val _uiState = MutableStateFlow<EmergencyState>(EmergencyState.Idle)
     val uiState: StateFlow<EmergencyState> = _uiState.asStateFlow()

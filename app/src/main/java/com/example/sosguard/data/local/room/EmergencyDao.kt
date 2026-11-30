@@ -11,6 +11,9 @@ interface EmergencyDao {
     @Query("SELECT * FROM emergency_alerts ORDER BY timestamp DESC")
     fun getAllAlerts(): Flow<List<EmergencyAlertEntity>>
 
+    @Query("SELECT * FROM emergency_alerts WHERE senderEmail = :email ORDER BY timestamp DESC")
+    fun getAlertsForUser(email: String): Flow<List<EmergencyAlertEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insertAlert(alert: EmergencyAlertEntity)
 

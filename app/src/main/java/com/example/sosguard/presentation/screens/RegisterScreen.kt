@@ -286,6 +286,7 @@ fun RegisterScreen(
                     Button(
                         onClick = {
                             authViewModel.register(
+                                name = name,
                                 email = email,
                                 password = password,
                                 role = selectedRole,
@@ -297,7 +298,7 @@ fun RegisterScreen(
                                 }
                             )
                         },
-                        enabled = !isLoading && email.isNotBlank() && password.isNotBlank() && password == confirmPassword,
+                        enabled = !isLoading && name.isNotBlank() && email.isNotBlank() && password.isNotBlank() && password == confirmPassword,
                         shape = RoundedCornerShape(50),
                         colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary),
                         modifier = Modifier

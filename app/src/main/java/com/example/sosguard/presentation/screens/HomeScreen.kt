@@ -109,6 +109,7 @@ fun HomeScreen(
     }
 
     val isProtectedRole = currentUser?.role != "CONTACT"
+    val userInitials = (currentUser?.name?.take(2) ?: currentUser?.email?.take(2) ?: "SR").uppercase()
 
     Scaffold(
         topBar = {
@@ -199,7 +200,7 @@ fun HomeScreen(
                                         .background(NavyPrimary)
                                 ) {
                                     Text(
-                                        text = (currentUser?.email?.take(2) ?: "SO").uppercase(),
+                                        text = userInitials,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White
@@ -275,7 +276,7 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Gestionar Red de Contactos (3 activos)",
+                            text = "Gestionar Red de Contactos",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             color = NavyPrimary
@@ -401,6 +402,8 @@ fun ContactAlertFeedItem(
     val dateFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
     val formattedDate = dateFormat.format(Date(alert.timestamp))
     val isActive = alert.status == "ACTIVE" || alert.status == "PENDING"
+    val senderName = alert.senderName.takeUnless { it.isBlank() } ?: "Usuario Protegido"
+    val senderInitials = senderName.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString("").uppercase().ifEmpty { "UP" }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -433,7 +436,7 @@ fun ContactAlertFeedItem(
                             .background(NavyPrimary.copy(alpha = 0.15f))
                     ) {
                         Text(
-                            text = "SR",
+                            text = senderInitials,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = NavyPrimary
@@ -442,7 +445,7 @@ fun ContactAlertFeedItem(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "Sofía Ramírez",
+                            text = senderName,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )

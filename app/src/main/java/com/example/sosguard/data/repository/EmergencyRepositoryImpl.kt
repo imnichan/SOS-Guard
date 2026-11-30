@@ -45,6 +45,12 @@ class EmergencyRepositoryImpl @Inject constructor(
         }
     }
 
+    override fun getAlertHistoryForUser(email: String): Flow<List<EmergencyAlert>> {
+        return emergencyDao.getAlertsForUser(email).map { entities ->
+            entities.map { it.toDomain() }
+        }
+    }
+
     override suspend fun saveAlertToLocal(alert: EmergencyAlert) {
         emergencyDao.insertAlert(alert.toEntity())
     }

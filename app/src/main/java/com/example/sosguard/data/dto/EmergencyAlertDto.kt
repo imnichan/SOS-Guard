@@ -16,5 +16,11 @@ data class EmergencyAlertDto(
     @SerializedName("status")
     val status: String? = null,
     @SerializedName("message")
-    val message: String? = null
+    val message: String? = null,
+    @SerializedName("sender_name")
+    val senderName: String? = null,
+    @SerializedName("sender_email")
+    val senderEmail: String? = null,
+    @SerializedName("authorized_contact_emails")
+    val authorizedContactEmails: String? = null
 )

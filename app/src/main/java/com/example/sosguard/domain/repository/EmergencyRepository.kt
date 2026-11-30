@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.Flow
 interface EmergencyRepository {
     suspend fun sendEmergencyAlert(alert: EmergencyAlert): Result<EmergencyAlert>
     fun getAlertHistory(): Flow<List<EmergencyAlert>>
+    fun getAlertHistoryForUser(email: String): Flow<List<EmergencyAlert>>
     suspend fun saveAlertToLocal(alert: EmergencyAlert)
     suspend fun sendContactForm(form: ContactForm): Result<Unit>
 }

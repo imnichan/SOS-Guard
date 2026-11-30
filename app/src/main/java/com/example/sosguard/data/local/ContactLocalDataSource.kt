@@ -9,19 +9,32 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.sosguard.domain.model.EmergencyContact
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "sos_guard_prefs")
 
-class ContactLocalDataSource(private val context: Context, private val gson: Gson) {
+@Singleton
+class ContactLocalDataSource @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val gson: Gson
+) {
 
-    private val contactsKey = stringPreferencesKey("emergency_contacts_json")
+    private fun getContactsKey(ownerEmail: String): Preferences.Key<String> {
+        val sanitized = ownerEmail.lowercase().replace(Regex("[^a-z0-9]"), "_")
+        return stringPreferencesKey("emergency_contacts_$sanitized")
+    }
 
-    fun getContacts(): Flow<List<EmergencyContact>> {
+    fun getContacts(ownerEmail: String): Flow<List<EmergencyContact>> {
+        if (ownerEmail.isBlank()) return flowOf(emptyList())
+        val key = getContactsKey(ownerEmail)
         return context.dataStore.data.map { preferences ->
-            val jsonString = preferences[contactsKey]
+            val jsonString = preferences[key]
             if (jsonString.isNullOrEmpty()) {
                 emptyList()
             } else {
@@ -35,23 +48,27 @@ class ContactLocalDataSource(private val context: Context, private val gson: Gso
         }
     }
 
-    suspend fun saveContacts(contacts: List<EmergencyContact>) {
+    suspend fun saveContacts(ownerEmail: String, contacts: List<EmergencyContact>) {
+        if (ownerEmail.isBlank()) return
+        val key = getContactsKey(ownerEmail)
         val jsonString = gson.toJson(contacts)
         context.dataStore.edit { preferences ->
-            preferences[contactsKey] = jsonString
+            preferences[key] = jsonString
         }
     }
 
-    suspend fun addContact(contact: EmergencyContact) {
-        val currentList = getContacts().first().toMutableList()
-        currentList.removeAll { it.id == contact.id }
+    suspend fun addContact(ownerEmail: String, contact: EmergencyContact) {
+        if (ownerEmail.isBlank()) return
+        val currentList = getContacts(ownerEmail).first().toMutableList()
+        currentList.removeAll { it.id == contact.id || it.email.lowercase() == contact.email.lowercase() }
         currentList.add(contact)
-        saveContacts(currentList)
+        saveContacts(ownerEmail, currentList)
     }
 
-    suspend fun removeContact(contactId: String) {
-        val currentList = getContacts().first().toMutableList()
+    suspend fun removeContact(ownerEmail: String, contactId: String) {
+        if (ownerEmail.isBlank()) return
+        val currentList = getContacts(ownerEmail).first().toMutableList()
         currentList.removeAll { it.id == contactId }
-        saveContacts(currentList)
+        saveContacts(ownerEmail, currentList)
     }
 }

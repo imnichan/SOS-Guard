@@ -2,84 +2,127 @@ package com.example.sosguard.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.sosguard.data.local.ContactLocalDataSource
+import com.example.sosguard.domain.model.EmergencyContact
+import com.example.sosguard.domain.repository.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.UUID
 import javax.inject.Inject
 
-data class LinkedContact(
-    val id: String,
-    val name: String,
-    val detail: String,
-    val status: String // "Vinculado" or "Pendiente"
-)
-
-data class ProtectionRequest(
-    val id: String,
-    val name: String,
-    val initials: String,
-    val message: String
-)
-
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class EmergencyContactsViewModel @Inject constructor() : ViewModel() {
+class EmergencyContactsViewModel @Inject constructor(
+    private val contactLocalDataSource: ContactLocalDataSource,
+    private val authRepository: AuthRepository
+) : ViewModel() {
 
-    private val _inviteInput = MutableStateFlow("")
-    val inviteInput: StateFlow<String> = _inviteInput.asStateFlow()
-
-    private val _contacts = MutableStateFlow<List<LinkedContact>>(
-        listOf(
-            LinkedContact("1", "Carlos Mendoza", "Hermano • +52 55 4189 2210", "Vinculado"),
-            LinkedContact("2", "Lucía Torres", "Madre • lucia.torres@correo.mx", "Vinculado"),
-            LinkedContact("3", "Andrés Navarro", "Pareja • andres.n@correo.mx", "Pendiente")
+    val contacts: StateFlow<List<EmergencyContact>> = authRepository.getSavedUser()
+        .flatMapLatest { user ->
+            val email = user?.email ?: ""
+            contactLocalDataSource.getContacts(email)
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
         )
-    )
-    val contacts: StateFlow<List<LinkedContact>> = _contacts.asStateFlow()
 
-    private val _requests = MutableStateFlow<List<ProtectionRequest>>(
-        listOf(
-            ProtectionRequest("r1", "Mariana Ríos", "MR", "Quiere agregarte como su contacto de respuesta")
-        )
-    )
-    val requests: StateFlow<List<ProtectionRequest>> = _requests.asStateFlow()
+    private val _nameInput = MutableStateFlow("")
+    val nameInput: StateFlow<String> = _nameInput.asStateFlow()
+
+    private val _emailInput = MutableStateFlow("")
+    val emailInput: StateFlow<String> = _emailInput.asStateFlow()
+
+    private val _phoneInput = MutableStateFlow("")
+    val phoneInput: StateFlow<String> = _phoneInput.asStateFlow()
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
-    fun updateInviteInput(input: String) {
-        _inviteInput.value = input
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
+    fun updateNameInput(value: String) {
+        _nameInput.value = value
+        clearError()
     }
 
-    fun sendInvite(onSuccess: () -> Unit) {
-        if (_inviteInput.value.isBlank()) return
+    fun updateEmailInput(value: String) {
+        _emailInput.value = value
+        clearError()
+    }
+
+    fun updatePhoneInput(value: String) {
+        _phoneInput.value = value
+        clearError()
+    }
+
+    fun addContact(onSuccess: () -> Unit) {
+        val name = _nameInput.value.trim()
+        val email = _emailInput.value.trim()
+        val phone = _phoneInput.value.trim()
+
+        if (name.isBlank() || email.isBlank() || phone.isBlank()) {
+            _errorMessage.value = "Todos los campos (Nombre, Correo y Teléfono) son obligatorios."
+            return
+        }
+
         viewModelScope.launch {
             _isLoading.value = true
-            delay(600) // Simulate network call
-            val newContact = LinkedContact(
-                id = System.currentTimeMillis().toString(),
-                name = _inviteInput.value,
-                detail = "Invitación enviada",
-                status = "Pendiente"
-            )
-            _contacts.value = _contacts.value + newContact
-            _inviteInput.value = ""
-            _isLoading.value = false
-            onSuccess()
+            _errorMessage.value = null
+            try {
+                val user = authRepository.getSavedUser().firstOrNull()
+                val ownerEmail = user?.email ?: ""
+                if (ownerEmail.isBlank()) {
+                    _errorMessage.value = "Sesión no iniciada"
+                    _isLoading.value = false
+                    return@launch
+                }
+
+                val newContact = EmergencyContact(
+                    id = UUID.randomUUID().toString(),
+                    name = name,
+                    email = email,
+                    phoneNumber = phone,
+                    relationship = "Respuesta"
+                )
+                contactLocalDataSource.addContact(ownerEmail, newContact)
+                _nameInput.value = ""
+                _emailInput.value = ""
+                _phoneInput.value = ""
+                _isLoading.value = false
+                onSuccess()
+            } catch (e: Exception) {
+                _isLoading.value = false
+                _errorMessage.value = e.message ?: "Error al agregar contacto"
+            }
         }
     }
 
     fun removeContact(id: String) {
-        _contacts.value = _contacts.value.filter { it.id != id }
+        viewModelScope.launch {
+            try {
+                val user = authRepository.getSavedUser().firstOrNull()
+                val ownerEmail = user?.email ?: ""
+                if (ownerEmail.isNotBlank()) {
+                    contactLocalDataSource.removeContact(ownerEmail, id)
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = e.message ?: "Error al eliminar contacto"
+            }
+        }
     }
 
-    fun acceptRequest(id: String) {
-        _requests.value = _requests.value.filter { it.id != id }
-    }
-
-    fun rejectRequest(id: String) {
-        _requests.value = _requests.value.filter { it.id != id }
+    fun clearError() {
+        _errorMessage.value = null
     }
 }

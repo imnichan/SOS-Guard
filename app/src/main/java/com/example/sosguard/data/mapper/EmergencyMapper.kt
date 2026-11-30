@@ -11,7 +11,10 @@ fun EmergencyAlertDto.toDomain(): EmergencyAlert {
         longitude = this.longitude ?: 0.0,
         mapsUrl = this.mapsUrl ?: "",
         status = this.status ?: "PENDING",
-        message = this.message ?: "Emergency alert triggered!"
+        message = this.message ?: "Emergency alert triggered!",
+        senderName = this.senderName ?: "Usuario Protegido",
+        senderEmail = this.senderEmail ?: "usuario@sosguard.app",
+        authorizedContactEmails = this.authorizedContactEmails ?: ""
     )
 }
 
@@ -23,6 +26,9 @@ fun EmergencyAlert.toDto(): EmergencyAlertDto {
         longitude = this.longitude,
         mapsUrl = this.mapsUrl,
         status = this.status,
-        message = this.message
+        message = this.message,
+        senderName = this.senderName,
+        senderEmail = this.senderEmail,
+        authorizedContactEmails = this.authorizedContactEmails
     )
 }

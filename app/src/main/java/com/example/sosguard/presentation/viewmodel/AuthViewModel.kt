@@ -52,6 +52,7 @@ class AuthViewModel @Inject constructor(
     }
 
     fun register(
+        name: String,
         email: String,
         password: String,
         role: String,
@@ -60,7 +61,7 @@ class AuthViewModel @Inject constructor(
     ) {
         viewModelScope.launch {
             _isLoading.value = true
-            val result = registerUseCase(email, password, role)
+            val result = registerUseCase(name, email, password, role)
             _isLoading.value = false
 
             result.onSuccess { user ->

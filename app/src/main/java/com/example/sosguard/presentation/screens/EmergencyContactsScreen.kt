@@ -20,11 +20,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,11 +54,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.sosguard.domain.model.EmergencyContact
 import com.example.sosguard.presentation.viewmodel.EmergencyContactsViewModel
-import com.example.sosguard.presentation.viewmodel.LinkedContact
-import com.example.sosguard.presentation.viewmodel.ProtectionRequest
 import com.example.sosguard.ui.theme.NavyPrimary
+import com.example.sosguard.ui.theme.SOSRed
 import com.example.sosguard.ui.theme.SafeGreen
 import kotlinx.coroutines.launch
 
@@ -63,16 +69,15 @@ fun EmergencyContactsScreen(
     viewModel: EmergencyContactsViewModel,
     onNavigateBack: () -> Unit
 ) {
-    val inviteInput by viewModel.inviteInput.collectAsState()
+    val nameInput by viewModel.nameInput.collectAsState()
+    val emailInput by viewModel.emailInput.collectAsState()
+    val phoneInput by viewModel.phoneInput.collectAsState()
     val contacts by viewModel.contacts.collectAsState()
-    val requests by viewModel.requests.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val errorMessage by viewModel.errorMessage.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-
-    val linkedCount = contacts.count { it.status == "Vinculado" }
-    val pendingCount = contacts.count { it.status == "Pendiente" }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -95,23 +100,6 @@ fun EmergencyContactsScreen(
                         )
                     }
                 },
-                actions = {
-                    // + Agregar Button Pill matching Image 5 with white content color
-                    Button(
-                        onClick = { /* Quick add action */ },
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = NavyPrimary,
-                            contentColor = Color.White
-                        ),
-                        modifier = Modifier.height(36.dp)
-                    ) {
-                        Icon(Icons.Default.PersonAdd, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(text = "Agregar", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color.White)
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background
                 )
@@ -126,7 +114,44 @@ fun EmergencyContactsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Invitar contacto Card matching Image 5
+            // Error banner if any
+            if (errorMessage != null) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Error, contentDescription = null, tint = SOSRed)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Error",
+                                    fontWeight = FontWeight.Bold,
+                                    color = SOSRed
+                                )
+                                Text(
+                                    text = errorMessage ?: "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { viewModel.clearError() },
+                                modifier = Modifier.height(36.dp)
+                            ) {
+                                Text("Reintentar")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 1. Invitar contacto Card (3 fields: Name, Email, Phone)
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -135,8 +160,8 @@ fun EmergencyContactsScreen(
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -144,12 +169,11 @@ fun EmergencyContactsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Invitar contacto",
+                                text = "Invitar contacto de respuesta",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            // Pill badge "Respuesta" matching Image 5
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
@@ -165,43 +189,81 @@ fun EmergencyContactsScreen(
                             }
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        // Nombre completo
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(text = "Nombre completo", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             OutlinedTextField(
-                                value = inviteInput,
-                                onValueChange = { viewModel.updateInviteInput(it) },
-                                placeholder = { Text("Correo o teléfono (+52...)") },
+                                value = nameInput,
+                                onValueChange = { viewModel.updateNameInput(it) },
+                                placeholder = { Text("Ej. Carlos Mendoza") },
+                                leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outline, focusedBorderColor = NavyPrimary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        // Correo electrónico (Gmail)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(text = "Correo electrónico (Gmail)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            OutlinedTextField(
+                                value = emailInput,
+                                onValueChange = { viewModel.updateEmailInput(it) },
+                                placeholder = { Text("correo@gmail.com") },
+                                leadingIcon = { Icon(Icons.Default.Email, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                                 shape = RoundedCornerShape(12.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                                    focusedBorderColor = NavyPrimary
-                                ),
-                                modifier = Modifier.weight(1f)
+                                colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outline, focusedBorderColor = NavyPrimary),
+                                modifier = Modifier.fillMaxWidth()
                             )
+                        }
 
-                            Button(
-                                onClick = {
-                                    viewModel.sendInvite {
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar("Invitación enviada exitosamente")
-                                        }
-                                    }
-                                },
-                                enabled = !isLoading && inviteInput.isNotBlank(),
+                        // Teléfono
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(text = "Teléfono", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            OutlinedTextField(
+                                value = phoneInput,
+                                onValueChange = { viewModel.updatePhoneInput(it) },
+                                placeholder = { Text("+52 966 111 9838") },
+                                leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                 shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = NavyPrimary,
-                                    contentColor = Color.White
-                                ),
-                                modifier = Modifier.height(56.dp)
-                            ) {
+                                colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outline, focusedBorderColor = NavyPrimary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        Button(
+                            onClick = {
+                                viewModel.addContact {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Contacto guardado y vinculado")
+                                    }
+                                }
+                            },
+                            enabled = !isLoading && nameInput.isNotBlank() && emailInput.isNotBlank() && phoneInput.isNotBlank(),
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary, contentColor = Color.White),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                        ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            } else {
+                                Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Enviar",
+                                    text = "Vincular Contacto",
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
                                 )
@@ -211,7 +273,7 @@ fun EmergencyContactsScreen(
                 }
             }
 
-            // 2. Contactos vinculados Section matching Image 5
+            // 2. Contactos vinculados Section
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -219,49 +281,35 @@ fun EmergencyContactsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Contactos vinculados",
+                        text = "Contactos vinculados (${contacts.size})",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
                     )
-                    Text(
-                        text = "$linkedCount vinculados • $pendingCount pendiente",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
 
-            items(contacts, key = { it.id }) { contact ->
-                LinkedContactCard(
-                    contact = contact,
-                    onDelete = { viewModel.removeContact(contact.id) }
-                )
-            }
-
-            // 3. Solicitudes de Protección Recibidas Section matching Image 5
-            if (requests.isNotEmpty()) {
+            if (contacts.isEmpty()) {
                 item {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Solicitudes de Protección Recibidas",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Text(
+                            text = "No tienes contactos de emergencia registrados.",
+                            modifier = Modifier.padding(28.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
-
-                items(requests, key = { it.id }) { request ->
-                    ProtectionRequestCard(
-                        request = request,
-                        onAccept = {
-                            viewModel.acceptRequest(request.id)
-                            scope.launch { snackbarHostState.showSnackbar("Solicitud aceptada") }
-                        },
-                        onReject = {
-                            viewModel.rejectRequest(request.id)
-                            scope.launch { snackbarHostState.showSnackbar("Solicitud rechazada") }
-                        }
+            } else {
+                items(contacts, key = { it.id }) { contact ->
+                    LinkedContactCard(
+                        contact = contact,
+                        onDelete = { viewModel.removeContact(contact.id) }
                     )
                 }
             }
@@ -271,10 +319,10 @@ fun EmergencyContactsScreen(
 
 @Composable
 fun LinkedContactCard(
-    contact: LinkedContact,
+    contact: EmergencyContact,
     onDelete: () -> Unit
 ) {
-    val isLinked = contact.status == "Vinculado"
+    val initials = contact.name.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString("").uppercase().ifEmpty { "C" }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -294,7 +342,7 @@ fun LinkedContactCard(
                 modifier = Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Avatar placeholder matching Image 5
+                // Initials from Name matching instructions
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -303,7 +351,7 @@ fun LinkedContactCard(
                         .background(NavyPrimary.copy(alpha = 0.15f))
                 ) {
                     Text(
-                        text = contact.name.take(2).uppercase(),
+                        text = initials,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = NavyPrimary
@@ -318,23 +366,22 @@ fun LinkedContactCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = contact.detail,
+                        text = "${contact.email} • ${contact.phoneNumber}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    // Badge Vinculado vs Pendiente matching Image 5
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(if (isLinked) Color(0xFFDCFCE7) else Color(0xFFFEF3C7))
+                            .background(Color(0xFFDCFCE7))
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = contact.status,
+                            text = "Vinculado",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = if (isLinked) SafeGreen else Color(0xFFB45309)
+                            color = SafeGreen
                         )
                     }
                 }
@@ -346,94 +393,6 @@ fun LinkedContactCard(
                     contentDescription = "Eliminar contacto",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
-        }
-    }
-}
-
-@Composable
-fun ProtectionRequestCard(
-    request: ProtectionRequest,
-    onAccept: () -> Unit,
-    onReject: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(NavyPrimary)
-                ) {
-                    Text(
-                        text = request.initials,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
-
-                Column {
-                    Text(
-                        text = request.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = request.message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // Accept and Reject Buttons matching Image 5
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = onAccept,
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(containerColor = SafeGreen, contentColor = Color.White),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                ) {
-                    Text(
-                        text = "Aceptar",
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = onReject,
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                ) {
-                    Text(
-                        text = "Rechazar",
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
             }
         }
     }
