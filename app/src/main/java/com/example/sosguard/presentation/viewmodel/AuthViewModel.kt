@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.sosguard.domain.model.User
 import com.example.sosguard.domain.repository.AuthRepository
+import com.example.sosguard.domain.repository.HardwareRepository
 import com.example.sosguard.domain.usecase.LoginUseCase
 import com.example.sosguard.domain.usecase.RegisterUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -19,7 +21,8 @@ import javax.inject.Inject
 class AuthViewModel @Inject constructor(
     private val loginUseCase: LoginUseCase,
     private val registerUseCase: RegisterUseCase,
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val hardwareRepository: HardwareRepository
 ) : ViewModel() {
 
     val currentUser: StateFlow<User?> = authRepository.getSavedUser()
@@ -28,6 +31,16 @@ class AuthViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = null
         )
+
+    private val _isSessionLoading = MutableStateFlow(true)
+    val isSessionLoading: StateFlow<Boolean> = _isSessionLoading.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            authRepository.getSavedUser().firstOrNull()
+            _isSessionLoading.value = false
+        }
+    }
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
@@ -52,6 +65,7 @@ class AuthViewModel @Inject constructor(
     }
 
     fun register(
+        name: String,
         email: String,
         password: String,
         role: String,
@@ -60,7 +74,7 @@ class AuthViewModel @Inject constructor(
     ) {
         viewModelScope.launch {
             _isLoading.value = true
-            val result = registerUseCase(email, password, role)
+            val result = registerUseCase(name, email, password, role)
             _isLoading.value = false
 
             result.onSuccess { user ->
@@ -73,6 +87,11 @@ class AuthViewModel @Inject constructor(
 
     fun logout() {
         viewModelScope.launch {
+            try {
+                hardwareRepository.turnOffFlashlight()
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
             authRepository.logout()
         }
     }

@@ -48,6 +48,10 @@ class HardwareRepositoryImpl @Inject constructor(
         flashlightController.stopSosFlashing()
     }
 
+    override fun turnOffFlashlight() {
+        flashlightController.turnOff()
+    }
+
     override fun toggleTorch() {
         flashlightController.toggleTorch()
     }

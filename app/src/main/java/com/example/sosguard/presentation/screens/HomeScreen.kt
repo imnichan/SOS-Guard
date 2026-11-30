@@ -6,8 +6,10 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,13 +17,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,16 +49,22 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.sosguard.domain.model.EmergencyAlert
 import com.example.sosguard.presentation.viewmodel.HomeViewModel
 import com.example.sosguard.ui.CountdownDialog
 import com.example.sosguard.ui.EmergencyState
 import com.example.sosguard.ui.SosPanicButton
 import com.example.sosguard.ui.StatusCard
+import com.example.sosguard.ui.theme.NavyPrimary
+import com.example.sosguard.ui.theme.SOSRed
+import com.example.sosguard.ui.theme.SafeGreen
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -60,7 +73,8 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     homeViewModel: HomeViewModel,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onNavigateToContacts: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val currentUser by homeViewModel.currentUser.collectAsState()
@@ -92,60 +106,198 @@ fun HomeScreen(
         }
         permissionLauncher.launch(permissionsToRequest.toTypedArray())
         homeViewModel.startMonitoring()
+        homeViewModel.refreshAlerts()
     }
 
-    val isProtectedRole = currentUser?.role != "CONTACT"
+    val isProtectedRole = currentUser?.role?.trim()?.uppercase() != "CONTACT"
+    val userInitials = (currentUser?.name?.take(2) ?: currentUser?.email?.take(2) ?: "SR").uppercase()
+    val isFlashActive = isTorchOn || isSosFlashing
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            text = if (isProtectedRole) "SOS Guard - Protegido" else "SOS Guard - Monitoreo",
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = currentUser?.email ?: "Sesión Activa",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(NavyPrimary)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Shield,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = if (isProtectedRole) "SOS Guard" else "Centro de Respuestas SOS",
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = NavyPrimary
+                                )
+                                if (isProtectedRole) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(Color(0xFFDCFCE7))
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "● Sensores Activos (GPS y Acelerómetro)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SafeGreen,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (isFlashActive) {
+                                Button(
+                                    onClick = {
+                                        homeViewModel.turnOffFlashlight()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = SOSRed),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.height(34.dp)
+                                ) {
+                                    Text(
+                                        text = "Apagar Flash",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
+
+                            if (!isProtectedRole) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(SOSRed)
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "Activas ${alertsFeed.size}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                IconButton(onClick = { homeViewModel.refreshAlerts() }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = "Actualizar",
+                                        tint = NavyPrimary
+                                    )
+                                }
+                            } else {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(NavyPrimary)
+                                ) {
+                                    Text(
+                                        text = userInitials,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                            IconButton(onClick = onLogout) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Logout,
+                                    contentDescription = "Cerrar Sesión",
+                                    tint = NavyPrimary
+                                )
+                            }
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary
-                ),
-                actions = {
-                    IconButton(onClick = { homeViewModel.refreshLocation() }) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Actualizar GPS",
-                            tint = MaterialTheme.colorScheme.onPrimary
-                        )
-                    }
-                    IconButton(onClick = onLogout) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = "Cerrar Sesión",
-                            tint = MaterialTheme.colorScheme.onPrimary
-                        )
-                    }
-                }
+                    containerColor = MaterialTheme.colorScheme.background
+                )
             )
-        }
+        },
+        containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         if (isProtectedRole) {
-            // Protected User Interface (SOS Button & Sensor Status)
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(16.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                item {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    SosPanicButton(
+                        isActive = uiState is EmergencyState.Active || uiState is EmergencyState.Countdown,
+                        onClick = {
+                            if (uiState is EmergencyState.Idle || uiState is EmergencyState.Monitoring) {
+                                homeViewModel.startCountdown()
+                            }
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "MANTÉN O PRESIONA PARA SOS",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = SOSRed,
+                        letterSpacing = 1.sp
+                    )
+                }
+
+                item {
+                    Button(
+                        onClick = onNavigateToContacts,
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFDBEAFE),
+                            contentColor = NavyPrimary
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Group,
+                            contentDescription = null,
+                            tint = NavyPrimary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Gestionar Red de Contactos",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = NavyPrimary
+                        )
+                    }
+                }
+
                 item {
                     StatusCard(
                         uiState = uiState,
@@ -168,25 +320,10 @@ fun HomeScreen(
                 }
 
                 item {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    SosPanicButton(
-                        isActive = uiState is EmergencyState.Active || uiState is EmergencyState.Countdown,
-                        onClick = {
-                            if (uiState is EmergencyState.Idle || uiState is EmergencyState.Monitoring) {
-                                homeViewModel.startCountdown()
-                            }
-                        }
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-
-                item {
-                    AnimatedVisibility(visible = uiState is EmergencyState.Active) {
-                        val alert = (uiState as? EmergencyState.Active)?.alert
+                    if (uiState is EmergencyState.Active) {
                         Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer
-                            ),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -194,17 +331,12 @@ fun HomeScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.Warning,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
+                                    Icon(Icons.Default.Warning, contentDescription = null, tint = SOSRed)
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = "¡ALERTA SOS ACTIVADA!",
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.error,
-                                        style = MaterialTheme.typography.titleMedium
+                                        color = SOSRed
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -215,7 +347,8 @@ fun HomeScreen(
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
                                 OutlinedButton(
-                                    onClick = { homeViewModel.resetToMonitoring() }
+                                    onClick = { homeViewModel.resetToMonitoring() },
+                                    shape = RoundedCornerShape(50)
                                 ) {
                                     Text("Desactivar Alerta")
                                 }
@@ -225,30 +358,32 @@ fun HomeScreen(
                 }
             }
         } else {
-            // Contact / Monitor Role Interface
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(16.dp)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // Clean UI without technical debug texts
                 Text(
-                    text = "Panel de Alertas en Tiempo Real",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 12.dp)
+                    text = "Centro de Respuestas SOS • Conectado como ${currentUser?.email ?: ""}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 if (alertsFeed.isEmpty()) {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Text(
-                            text = "No hay alertas activas en este momento.",
-                            modifier = Modifier.padding(24.dp),
+                            text = "Sin emergencias activas de tus usuarios vinculados.",
+                            modifier = Modifier.padding(32.dp),
                             style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 } else {
@@ -256,10 +391,16 @@ fun HomeScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(alertsFeed, key = { it.id }) { alert ->
-                            EmergencyAlertFeedItem(alert = alert, onOpenMap = { url ->
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                context.startActivity(intent)
-                            })
+                            ContactAlertFeedItem(
+                                alert = alert,
+                                onOpenMap = { url ->
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                    context.startActivity(intent)
+                                },
+                                onMarkAttended = { alertId ->
+                                    homeViewModel.markAlertAsAttended(alertId)
+                                }
+                            )
                         }
                     }
                 }
@@ -278,22 +419,32 @@ fun HomeScreen(
 }
 
 @Composable
-fun EmergencyAlertFeedItem(
+fun ContactAlertFeedItem(
     alert: EmergencyAlert,
-    onOpenMap: (String) -> Unit
+    onOpenMap: (String) -> Unit,
+    onMarkAttended: (String) -> Unit
 ) {
-    val dateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault())
+    val dateFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
     val formattedDate = dateFormat.format(Date(alert.timestamp))
+    val isActive = alert.status == "ACTIVE" || alert.status == "PENDING"
+    val senderName = alert.senderName.takeUnless { it.isBlank() } ?: "Usuario Protegido"
+    val senderInitials = senderName.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString("").uppercase().ifEmpty { "UP" }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
-        )
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(
+            width = if (isActive) 2.dp else 1.dp,
+            color = if (isActive) SOSRed else MaterialTheme.colorScheme.outline
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -301,42 +452,120 @@ fun EmergencyAlertFeedItem(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(NavyPrimary.copy(alpha = 0.15f))
+                    ) {
+                        Text(
+                            text = senderInitials,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = NavyPrimary
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = senderName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Hoy • $formattedDate",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (isActive) Color(0xFFFEE2E2) else Color(0xFFDCFCE7))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = if (isActive) "EN PROCESO" else "ATENDIDO",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isActive) SOSRed else SafeGreen
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (isActive) Color(0xFFFEE2E2).copy(alpha = 0.6f) else MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Default.Warning,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error
+                        tint = if (isActive) SOSRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = alert.status,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.error
+                        text = alert.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isActive) SOSRed else MaterialTheme.colorScheme.onSurface
                     )
                 }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = formattedDate,
+                    text = String.format(Locale.getDefault(), "%.4f, %.4f", alert.latitude, alert.longitude),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
 
-            Text(
-                text = alert.message,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold
-            )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (isActive) {
+                        Button(
+                            onClick = { onMarkAttended(alert.id) },
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(containerColor = SafeGreen),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Text(
+                                text = "Marcar como Atendida",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
 
-            if (alert.mapsUrl.isNotEmpty()) {
-                Button(
-                    onClick = { onOpenMap(alert.mapsUrl) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.LocationOn, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Ver Ubicación en Google Maps")
+                    if (alert.mapsUrl.isNotEmpty()) {
+                        Button(
+                            onClick = {
+                                val uri = Uri.parse("geo:${alert.latitude},${alert.longitude}?q=${alert.latitude},${alert.longitude}(Alerta)")
+                                onOpenMap(uri.toString())
+                            },
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Ver mapa",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
                 }
             }
         }

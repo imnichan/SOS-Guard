@@ -12,6 +12,7 @@ interface HardwareRepository {
     fun setTorch(enabled: Boolean)
     fun startSosFlashing()
     fun stopSosFlashing()
+    fun turnOffFlashlight()
     fun toggleTorch()
     fun getIsTorchOn(): Flow<Boolean>
     fun getIsSosFlashing(): Flow<Boolean>

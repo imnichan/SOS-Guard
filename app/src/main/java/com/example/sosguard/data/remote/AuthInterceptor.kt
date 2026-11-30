@@ -13,19 +13,21 @@ class AuthInterceptor @Inject constructor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
+        val path = originalRequest.url.encodedPath
 
         val token = runBlocking {
             tokenManager.tokenFlow.firstOrNull()
         }
 
         val requestBuilder = originalRequest.newBuilder()
-        if (!token.isNullOrBlank()) {
+        if (!token.isNullOrBlank() && !path.contains("/login") && !path.contains("/register")) {
             requestBuilder.addHeader("Authorization", "Bearer $token")
         }
 
         val response = chain.proceed(requestBuilder.build())
 
-        if (response.code == 401) {
+        // 401 Unauthorized should only clear session on authenticated routes (e.g. alerts, contact, devices), not login/register
+        if (response.code == 401 && !path.contains("/login") && !path.contains("/register")) {
             runBlocking {
                 tokenManager.clearSession()
             }

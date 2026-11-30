@@ -109,6 +109,11 @@ class FlashlightController @Inject constructor(
         }
     }
 
+    fun turnOff() {
+        stopSosFlashing()
+        setTorch(false)
+    }
+
     fun toggleTorch() {
         if (_isSosFlashing.value) {
             stopSosFlashing()
