@@ -8,6 +8,7 @@ interface HardwareRepository {
     fun observeFallEvents(): Flow<Unit>
     fun startFallDetection()
     fun stopFallDetection()
+    fun simulateFall()
     fun setTorch(enabled: Boolean)
     fun startSosFlashing()
     fun stopSosFlashing()

@@ -32,6 +32,10 @@ class HardwareRepositoryImpl @Inject constructor(
         fallDetectorSensor.stopListening()
     }
 
+    override fun simulateFall() {
+        fallDetectorSensor.simulateFall()
+    }
+
     override fun setTorch(enabled: Boolean) {
         flashlightController.setTorch(enabled)
     }

@@ -3,7 +3,6 @@ package com.example.sosguard.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.sosguard.data.hardware.LocationData
-import com.example.sosguard.data.repository.HardwareRepositoryImpl
 import com.example.sosguard.domain.model.EmergencyAlert
 import com.example.sosguard.domain.model.User
 import com.example.sosguard.domain.repository.AuthRepository
@@ -127,9 +126,7 @@ class HomeViewModel @Inject constructor(
     }
 
     fun simulateFall() {
-        if (hardwareRepository is HardwareRepositoryImpl) {
-            hardwareRepository.startFallDetection()
-        }
+        hardwareRepository.simulateFall()
         startCountdown()
     }
 

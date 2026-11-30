@@ -15,11 +15,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Message
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -140,7 +140,7 @@ fun ContactScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Default.Message, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.Message, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Abrir WhatsApp Soporte")
                     }
@@ -201,7 +201,7 @@ fun ContactScreen(
                         value = message,
                         onValueChange = { message = it },
                         label = { Text("Mensaje o Consulta") },
-                        leadingIcon = { Icon(Icons.Default.Message, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.Message, contentDescription = null) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(110.dp)
@@ -237,7 +237,7 @@ fun ContactScreen(
                                 modifier = Modifier.height(20.dp)
                             )
                         } else {
-                            Icon(Icons.Default.Send, contentDescription = null)
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Enviar Formulario")
                         }

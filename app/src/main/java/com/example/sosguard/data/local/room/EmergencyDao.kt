@@ -12,8 +12,8 @@ interface EmergencyDao {
     fun getAllAlerts(): Flow<List<EmergencyAlertEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertAlert(alert: EmergencyAlertEntity)
+    fun insertAlert(alert: EmergencyAlertEntity)
 
     @Query("DELETE FROM emergency_alerts")
-    suspend fun clearAlerts()
+    fun clearAlerts(): Int
 }

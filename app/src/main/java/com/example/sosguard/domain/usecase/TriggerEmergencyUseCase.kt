@@ -27,7 +27,6 @@ class TriggerEmergencyUseCase @Inject constructor(
         )
 
         hardwareRepository.startSosFlashing()
-        emergencyRepository.saveAlertToLocal(alert)
         emergencyRepository.sendEmergencyAlert(alert)
 
         return alert
