@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Email
@@ -58,6 +61,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.sosguard.presentation.viewmodel.AuthViewModel
 import com.example.sosguard.ui.theme.NavyPrimary
+import com.example.sosguard.ui.theme.SOSRed
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,6 +77,7 @@ fun RegisterScreen(
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var selectedRole by remember { mutableStateOf("PROTECTED") } // "PROTECTED" or "CONTACT"
+    var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val isLoading by authViewModel.isLoading.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -109,7 +114,9 @@ fun RegisterScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 24.dp, vertical = 8.dp),
+                .padding(horizontal = 24.dp, vertical = 8.dp)
+                .verticalScroll(rememberScrollState())
+                .imePadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Segmented Pill Selector for Role matching Image 2
@@ -181,7 +188,7 @@ fun RegisterScreen(
                         )
                         OutlinedTextField(
                             value = name,
-                            onValueChange = { name = it },
+                            onValueChange = { name = it; errorMessage = null },
                             placeholder = { Text("Ej. Sofía Ramírez") },
                             leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                             singleLine = true,
@@ -203,7 +210,7 @@ fun RegisterScreen(
                         )
                         OutlinedTextField(
                             value = email,
-                            onValueChange = { email = it },
+                            onValueChange = { email = it; errorMessage = null },
                             placeholder = { Text("sofia.ramirez@sosguard.app") },
                             leadingIcon = { Icon(Icons.Default.Email, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                             singleLine = true,
@@ -226,7 +233,7 @@ fun RegisterScreen(
                         )
                         OutlinedTextField(
                             value = password,
-                            onValueChange = { password = it },
+                            onValueChange = { password = it; errorMessage = null },
                             placeholder = { Text("••••••••") },
                             leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                             trailingIcon = {
@@ -265,7 +272,7 @@ fun RegisterScreen(
                         )
                         OutlinedTextField(
                             value = confirmPassword,
-                            onValueChange = { confirmPassword = it },
+                            onValueChange = { confirmPassword = it; errorMessage = null },
                             placeholder = { Text("Repite tu contraseña") },
                             leadingIcon = { Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                             singleLine = true,
@@ -280,11 +287,23 @@ fun RegisterScreen(
                         )
                     }
 
+                    // Error message display in red
+                    if (errorMessage != null) {
+                        Text(
+                            text = errorMessage ?: "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SOSRed,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+
                     Spacer(modifier = Modifier.height(4.dp))
 
                     // Registrarme Button
                     Button(
                         onClick = {
+                            errorMessage = null
                             authViewModel.register(
                                 name = name,
                                 email = email,
@@ -292,6 +311,7 @@ fun RegisterScreen(
                                 role = selectedRole,
                                 onSuccess = { onRegisterSuccess() },
                                 onError = { message ->
+                                    errorMessage = message
                                     scope.launch {
                                         snackbarHostState.showSnackbar(message)
                                     }

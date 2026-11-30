@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -22,12 +23,27 @@ class HistoryViewModel @Inject constructor(
 
     val historyAlerts: StateFlow<List<EmergencyAlert>> = authRepository.getSavedUser()
         .flatMapLatest { user ->
-            val email = user?.email ?: ""
-            emergencyRepository.getAlertHistoryForUser(email)
+            val isContact = user?.role?.trim()?.uppercase() == "CONTACT"
+            if (isContact) {
+                emergencyRepository.getAlertHistory()
+            } else {
+                val email = user?.email ?: ""
+                emergencyRepository.getAlertHistoryForUser(email)
+            }
         }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
+
+    init {
+        viewModelScope.launch {
+            try {
+                emergencyRepository.refreshAlerts()
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
 }

@@ -1,13 +1,16 @@
 package com.example.sosguard.data.remote
 
 import com.example.sosguard.data.dto.EmergencyAlertDto
+import com.example.sosguard.data.dto.EmergencyContactDto
 import com.example.sosguard.data.remote.dto.AuthResponseDto
 import com.example.sosguard.data.remote.dto.ContactRequestDto
 import com.example.sosguard.data.remote.dto.DeviceTokenRequestDto
 import com.example.sosguard.data.remote.dto.LoginRequestDto
 import com.example.sosguard.data.remote.dto.RegisterRequestDto
+import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.GET
 import retrofit2.http.POST
 
 interface SOSApiService {
@@ -26,6 +29,22 @@ interface SOSApiService {
     suspend fun sendEmergencyAlert(
         @Body alertDto: EmergencyAlertDto
     ): Response<EmergencyAlertDto>
+
+    @GET("alerts")
+    suspend fun getAlertsRaw(): ResponseBody
+
+    @GET("alerts")
+    suspend fun getActiveAlerts(): List<EmergencyAlertDto> {
+        return emptyList()
+    }
+
+    @GET("emergency-contacts")
+    suspend fun getEmergencyContacts(): List<EmergencyContactDto>
+
+    @POST("emergency-contacts")
+    suspend fun addEmergencyContact(
+        @Body contact: EmergencyContactDto
+    ): EmergencyContactDto
 
     @POST("contact")
     suspend fun sendContactForm(

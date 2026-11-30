@@ -22,5 +22,8 @@ data class AuthResponseDto(
     val userId: String? get() = user?.id ?: rootId
     val userName: String? get() = user?.name ?: rootName
     val userEmail: String? get() = user?.email ?: rootEmail
-    val userRole: String? get() = user?.role ?: rootRole
+    val userRole: String get() {
+        val rawRole = user?.role ?: rootRole ?: "PROTECTED"
+        return if (rawRole.trim().equals("CONTACT", ignoreCase = true)) "CONTACT" else "PROTECTED"
+    }
 }

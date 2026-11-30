@@ -106,10 +106,12 @@ fun HomeScreen(
         }
         permissionLauncher.launch(permissionsToRequest.toTypedArray())
         homeViewModel.startMonitoring()
+        homeViewModel.refreshAlerts()
     }
 
-    val isProtectedRole = currentUser?.role != "CONTACT"
+    val isProtectedRole = currentUser?.role?.trim()?.uppercase() != "CONTACT"
     val userInitials = (currentUser?.name?.take(2) ?: currentUser?.email?.take(2) ?: "SR").uppercase()
+    val isFlashActive = isTorchOn || isSosFlashing
 
     Scaffold(
         topBar = {
@@ -124,7 +126,6 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.weight(1f)
                         ) {
-                            // Shield Icon matching Image 3 & 6
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
@@ -148,7 +149,6 @@ fun HomeScreen(
                                     color = NavyPrimary
                                 )
                                 if (isProtectedRole) {
-                                    // Green Pill matching Image 3 ("● Sensores Activos (GPS y Acelerómetro)")
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(50))
@@ -167,8 +167,26 @@ fun HomeScreen(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (isFlashActive) {
+                                Button(
+                                    onClick = {
+                                        homeViewModel.turnOffFlashlight()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = SOSRed),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.height(34.dp)
+                                ) {
+                                    Text(
+                                        text = "Apagar Flash",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
+
                             if (!isProtectedRole) {
-                                // Active alerts red badge for Contact role matching Image 6
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
@@ -183,7 +201,7 @@ fun HomeScreen(
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
-                                IconButton(onClick = { homeViewModel.refreshLocation() }) {
+                                IconButton(onClick = { homeViewModel.refreshAlerts() }) {
                                     Icon(
                                         imageVector = Icons.Default.Refresh,
                                         contentDescription = "Actualizar",
@@ -191,7 +209,6 @@ fun HomeScreen(
                                     )
                                 }
                             } else {
-                                // Profile avatar placeholder matching Image 3 (NavyPrimary background, White text)
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
@@ -226,7 +243,6 @@ fun HomeScreen(
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         if (isProtectedRole) {
-            // Protected User Interface matching Image 3
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -235,7 +251,6 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Giant SOS Panic Button
                 item {
                     Spacer(modifier = Modifier.height(12.dp))
                     SosPanicButton(
@@ -256,7 +271,6 @@ fun HomeScreen(
                     )
                 }
 
-                // Gestionar Red de Contactos Pill Button matching Image 3 & Image 5 navigation
                 item {
                     Button(
                         onClick = onNavigateToContacts,
@@ -284,7 +298,6 @@ fun HomeScreen(
                     }
                 }
 
-                // Hardware Status Card
                 item {
                     StatusCard(
                         uiState = uiState,
@@ -306,7 +319,6 @@ fun HomeScreen(
                     )
                 }
 
-                // Active Emergency Banner if active
                 item {
                     if (uiState is EmergencyState.Active) {
                         Card(
@@ -346,7 +358,6 @@ fun HomeScreen(
                 }
             }
         } else {
-            // Contact / Monitor Role Interface matching Image 6
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -354,6 +365,13 @@ fun HomeScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // Status indicator requested in point 4
+                Text(
+                    text = "Cuenta: ${currentUser?.email ?: "Sin sesión"} • Alertas sincronizadas: ${alertsFeed.size}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
                 if (alertsFeed.isEmpty()) {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -361,7 +379,7 @@ fun HomeScreen(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Text(
-                            text = "No hay alertas activas en este momento en la central.",
+                            text = "Sin emergencias activas de tus usuarios vinculados.",
                             modifier = Modifier.padding(32.dp),
                             style = MaterialTheme.typography.bodyMedium,
                             textAlign = TextAlign.Center,
@@ -411,7 +429,6 @@ fun ContactAlertFeedItem(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        // Red border for active alerts matching Image 6
         border = BorderStroke(
             width = if (isActive) 2.dp else 1.dp,
             color = if (isActive) SOSRed else MaterialTheme.colorScheme.outline
@@ -457,7 +474,6 @@ fun ContactAlertFeedItem(
                     }
                 }
 
-                // Status Pill matching Image 6 ("EN PROCESO" vs "ATENDIDO")
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
@@ -473,7 +489,6 @@ fun ContactAlertFeedItem(
                 }
             }
 
-            // Reason badge matching Image 6 ("Caída brusca detectada" or "Botón SOS")
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -511,7 +526,10 @@ fun ContactAlertFeedItem(
 
                 if (alert.mapsUrl.isNotEmpty()) {
                     Button(
-                        onClick = { onOpenMap(alert.mapsUrl) },
+                        onClick = {
+                            val uri = Uri.parse("geo:${alert.latitude},${alert.longitude}?q=${alert.latitude},${alert.longitude}(Alerta)")
+                            onOpenMap(uri.toString())
+                        },
                         shape = RoundedCornerShape(50),
                         colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary),
                         modifier = Modifier.height(36.dp)

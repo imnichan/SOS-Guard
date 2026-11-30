@@ -10,6 +10,7 @@ import com.example.sosguard.domain.repository.EmergencyRepository
 import com.example.sosguard.domain.repository.HardwareRepository
 import com.example.sosguard.domain.usecase.TriggerEmergencyUseCase
 import com.example.sosguard.ui.EmergencyState
+import com.example.sosguard.util.NotificationHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -27,7 +29,8 @@ class HomeViewModel @Inject constructor(
     private val triggerEmergencyUseCase: TriggerEmergencyUseCase,
     private val hardwareRepository: HardwareRepository,
     private val authRepository: AuthRepository,
-    private val emergencyRepository: EmergencyRepository
+    private val emergencyRepository: EmergencyRepository,
+    private val notificationHelper: NotificationHelper
 ) : ViewModel() {
 
     val currentUser: StateFlow<User?> = authRepository.getSavedUser()
@@ -41,14 +44,21 @@ class HomeViewModel @Inject constructor(
         authRepository.getSavedUser(),
         emergencyRepository.getAlertHistory()
     ) { user, allAlerts ->
-        val contactEmail = user?.email?.lowercase() ?: ""
-        if (contactEmail.isBlank()) {
-            emptyList()
-        } else {
-            allAlerts.filter { alert ->
-                val authorized = alert.authorizedContactEmails.lowercase()
-                authorized.contains(contactEmail)
+        val isContact = user?.role?.trim()?.uppercase() == "CONTACT"
+        if (isContact) {
+            val contactEmail = user?.email?.lowercase() ?: ""
+            if (contactEmail.isBlank()) {
+                emptyList()
+            } else {
+                allAlerts.filter { alert ->
+                    val authorized = alert.authorizedContactEmails.lowercase()
+                    authorized.contains(contactEmail)
+                }
             }
+        } else {
+            // Protected user sees their own sent alerts
+            val email = user?.email?.lowercase() ?: ""
+            allAlerts.filter { it.senderEmail.lowercase() == email }
         }
     }.stateIn(
         scope = viewModelScope,
@@ -72,28 +82,48 @@ class HomeViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1.0f)
 
     private var countdownJob: Job? = null
+    private val notifiedAlertIds = mutableSetOf<String>()
 
     init {
         viewModelScope.launch {
-            hardwareRepository.observeFallEvents().collect {
-                if (_uiState.value is EmergencyState.Monitoring || _uiState.value is EmergencyState.Idle) {
-                    startCountdown()
+            val user = currentUser.value
+            if (user?.role?.trim()?.uppercase() == "CONTACT") {
+                hardwareRepository.stopFallDetection()
+                hardwareRepository.turnOffFlashlight()
+            } else {
+                hardwareRepository.observeFallEvents().collect {
+                    if (_uiState.value is EmergencyState.Monitoring || _uiState.value is EmergencyState.Idle) {
+                        startCountdown()
+                    }
                 }
             }
         }
-        refreshLocation()
+        refreshAlerts()
+
+        // 5-second polling for CONTACT role
+        viewModelScope.launch {
+            while (isActive) {
+                delay(5000L)
+                val user = currentUser.value
+                if (user?.role?.trim()?.uppercase() == "CONTACT") {
+                    refreshAlertsAndNotify(user.email)
+                }
+            }
+        }
     }
 
     override fun onCleared() {
         super.onCleared()
-        try {
-            hardwareRepository.turnOffFlashlight()
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+        turnOffFlashlight()
     }
 
     fun startMonitoring() {
+        val user = currentUser.value
+        if (user?.role?.trim()?.uppercase() == "CONTACT") {
+            stopMonitoring()
+            turnOffFlashlight()
+            return
+        }
         hardwareRepository.startFallDetection()
         _uiState.value = EmergencyState.Monitoring
     }
@@ -106,6 +136,8 @@ class HomeViewModel @Inject constructor(
     }
 
     fun startCountdown() {
+        val user = currentUser.value
+        if (user?.role?.trim()?.uppercase() == "CONTACT") return
         if (_uiState.value is EmergencyState.Countdown || _uiState.value is EmergencyState.Active) return
 
         countdownJob?.cancel()
@@ -128,6 +160,8 @@ class HomeViewModel @Inject constructor(
     }
 
     fun executeTriggerEmergency() {
+        val user = currentUser.value
+        if (user?.role?.trim()?.uppercase() == "CONTACT") return
         countdownJob?.cancel()
         countdownJob = null
         viewModelScope.launch {
@@ -147,9 +181,59 @@ class HomeViewModel @Inject constructor(
         hardwareRepository.toggleTorch()
     }
 
+    fun turnOffFlashlight() {
+        try {
+            hardwareRepository.turnOffFlashlight()
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
     fun simulateFall() {
+        val user = currentUser.value
+        if (user?.role?.trim()?.uppercase() == "CONTACT") return
         hardwareRepository.simulateFall()
         startCountdown()
+    }
+
+    fun refreshAlerts() {
+        viewModelScope.launch {
+            try {
+                val user = currentUser.value
+                if (user?.role?.trim()?.uppercase() == "CONTACT") {
+                    refreshAlertsAndNotify(user.email)
+                } else {
+                    emergencyRepository.fetchActiveAlertsFromRemote()
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+            refreshLocation()
+        }
+    }
+
+    private fun refreshAlertsAndNotify(contactEmail: String) {
+        viewModelScope.launch {
+            try {
+                val result = emergencyRepository.fetchActiveAlertsFromRemote()
+                result.onSuccess { alerts ->
+                    val emailLower = contactEmail.lowercase()
+                    for (alert in alerts) {
+                        val authorized = alert.authorizedContactEmails.lowercase()
+                        if (authorized.contains(emailLower) && alert.status.equals("ACTIVE", ignoreCase = true) && !notifiedAlertIds.contains(alert.id)) {
+                            notifiedAlertIds.add(alert.id)
+                            notificationHelper.showEmergencyNotification(
+                                title = "🚨 Alerta SOS de ${alert.senderName}",
+                                message = "${alert.message} (Ubicación disponible)",
+                                notificationId = alert.id.hashCode()
+                            )
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
     }
 
     fun refreshLocation() {

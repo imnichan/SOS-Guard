@@ -70,6 +70,7 @@ fun HistoryScreen(
     val filteredAlerts = alertsHistory.filter { alert ->
         alert.message.contains(searchQuery, ignoreCase = true) ||
                 alert.status.contains(searchQuery, ignoreCase = true) ||
+                alert.senderName.contains(searchQuery, ignoreCase = true) ||
                 "${alert.latitude}, ${alert.longitude}".contains(searchQuery)
     }
 
@@ -85,7 +86,6 @@ fun HistoryScreen(
                             color = NavyPrimary
                         )
                         Spacer(modifier = Modifier.height(6.dp))
-                        // Offline Mode Active Badge matching Image 7
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
@@ -119,7 +119,6 @@ fun HistoryScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Search and Date Filter Row matching Image 7
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -128,7 +127,7 @@ fun HistoryScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Buscar por coordenada o tipo...") },
+                    placeholder = { Text("Buscar por nombre, tipo o coordenada...") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
@@ -171,8 +170,8 @@ fun HistoryScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(filteredAlerts, key = { it.id }) { alert ->
-                        HistoryCardItem(alert = alert, onOpenMap = { url ->
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                        HistoryCardItem(alert = alert, onOpenMap = { uriString ->
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uriString))
                             context.startActivity(intent)
                         })
                     }
@@ -190,6 +189,8 @@ fun HistoryCardItem(
     val dateFormat = SimpleDateFormat("dd/MM/yyyy • HH:mm", Locale.getDefault())
     val formattedDate = dateFormat.format(Date(alert.timestamp))
     val isSensor = alert.message.contains("caída", ignoreCase = true) || alert.status == "ACTIVE"
+    val triggerType = if (isSensor) "Sensor de Caída" else "Manual SOS"
+    val senderName = alert.senderName.takeUnless { it.isBlank() } ?: "Usuario Protegido"
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -207,7 +208,6 @@ fun HistoryCardItem(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Icon badge matching Image 7 (Sensor with red icon vs Manual with blue icon)
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -223,12 +223,20 @@ fun HistoryCardItem(
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = if (isSensor) "Sensor" else "Manual",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Column {
+                        Text(
+                            text = "Alerta de $senderName",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = triggerType,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isSensor) SOSRed else NavyPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
 
                 Text(
@@ -258,17 +266,18 @@ fun HistoryCardItem(
                     )
                 }
 
-                if (alert.mapsUrl.isNotEmpty()) {
-                    TextButton(onClick = { onOpenMap(alert.mapsUrl) }) {
-                        Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(2.dp))
-                        Text(
-                            text = "Ver mapa",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = NavyPrimary
-                        )
-                    }
+                TextButton(onClick = {
+                    val uri = Uri.parse("geo:${alert.latitude},${alert.longitude}?q=${alert.latitude},${alert.longitude}(Alerta)")
+                    onOpenMap(uri.toString())
+                }) {
+                    Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Text(
+                        text = "Ver mapa",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = NavyPrimary
+                    )
                 }
             }
         }
