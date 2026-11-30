@@ -84,6 +84,15 @@ class HomeViewModel @Inject constructor(
         refreshLocation()
     }
 
+    override fun onCleared() {
+        super.onCleared()
+        try {
+            hardwareRepository.turnOffFlashlight()
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
     fun startMonitoring() {
         hardwareRepository.startFallDetection()
         _uiState.value = EmergencyState.Monitoring

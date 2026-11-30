@@ -18,34 +18,84 @@ class TriggerEmergencyUseCase @Inject constructor(
     private val contactLocalDataSource: ContactLocalDataSource
 ) {
     suspend operator fun invoke(message: String = "Alerta SOS Activada"): EmergencyAlert = withContext(Dispatchers.IO) {
-        val location = hardwareRepository.getCurrentLocation()
-        val latitude = location?.latitude ?: 0.0
-        val longitude = location?.longitude ?: 0.0
-        val mapsUrl = location?.mapsUrl ?: "https://maps.google.com/?q=$latitude,$longitude"
+        try {
+            val location = try {
+                hardwareRepository.getCurrentLocation()
+            } catch (e: Exception) {
+                null
+            }
+            val latitude = location?.latitude ?: 0.0
+            val longitude = location?.longitude ?: 0.0
+            val mapsUrl = location?.mapsUrl ?: "https://maps.google.com/?q=$latitude,$longitude"
 
-        val user = authRepository.getSavedUser().firstOrNull()
-        val senderName = user?.name.takeUnless { it.isNullOrBlank() } ?: "Usuario Protegido"
-        val senderEmail = user?.email.takeUnless { it.isNullOrBlank() } ?: "usuario@sosguard.app"
+            val user = try {
+                authRepository.getSavedUser().firstOrNull()
+            } catch (e: Exception) {
+                null
+            }
+            val senderName = user?.name.takeUnless { it.isNullOrBlank() } ?: "Usuario Protegido"
+            val senderEmail = user?.email.takeUnless { it.isNullOrBlank() } ?: "usuario@sosguard.app"
 
-        val contacts = contactLocalDataSource.getContacts(senderEmail).firstOrNull() ?: emptyList()
-        val authorizedContactEmails = contacts.flatMap { listOf(it.email, it.phoneNumber) }.joinToString(",")
+            val contacts = try {
+                contactLocalDataSource.getContacts(senderEmail).firstOrNull() ?: emptyList()
+            } catch (e: Exception) {
+                emptyList()
+            }
+            val authorizedContactEmails = contacts.flatMap { listOf(it.email, it.phoneNumber) }.joinToString(",")
 
-        val alert = EmergencyAlert(
-            id = UUID.randomUUID().toString(),
-            timestamp = System.currentTimeMillis(),
-            latitude = latitude,
-            longitude = longitude,
-            mapsUrl = mapsUrl,
-            status = "ACTIVE",
-            message = message,
-            senderName = senderName,
-            senderEmail = senderEmail,
-            authorizedContactEmails = authorizedContactEmails
-        )
+            val alert = EmergencyAlert(
+                id = UUID.randomUUID().toString(),
+                timestamp = System.currentTimeMillis(),
+                latitude = latitude,
+                longitude = longitude,
+                mapsUrl = mapsUrl,
+                status = "ACTIVE",
+                message = message,
+                senderName = senderName,
+                senderEmail = senderEmail,
+                authorizedContactEmails = authorizedContactEmails
+            )
 
-        hardwareRepository.startSosFlashing()
-        emergencyRepository.sendEmergencyAlert(alert)
+            try {
+                hardwareRepository.startSosFlashing()
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
 
-        return@withContext alert
+            try {
+                emergencyRepository.sendEmergencyAlert(alert)
+            } catch (e: Exception) {
+                e.printStackTrace()
+                emergencyRepository.saveAlertToLocal(alert)
+            }
+
+            return@withContext alert
+        } catch (e: Throwable) {
+            e.printStackTrace()
+            // Fallback safe alert so app never crashes
+            val fallbackAlert = EmergencyAlert(
+                id = UUID.randomUUID().toString(),
+                timestamp = System.currentTimeMillis(),
+                latitude = 0.0,
+                longitude = 0.0,
+                mapsUrl = "https://maps.google.com/?q=0.0,0.0",
+                status = "ACTIVE",
+                message = message,
+                senderName = "Usuario Protegido",
+                senderEmail = "usuario@sosguard.app",
+                authorizedContactEmails = ""
+            )
+            try {
+                hardwareRepository.startSosFlashing()
+            } catch (ex: Exception) {
+                ex.printStackTrace()
+            }
+            try {
+                emergencyRepository.saveAlertToLocal(fallbackAlert)
+            } catch (ex: Exception) {
+                ex.printStackTrace()
+            }
+            return@withContext fallbackAlert
+        }
     }
 }

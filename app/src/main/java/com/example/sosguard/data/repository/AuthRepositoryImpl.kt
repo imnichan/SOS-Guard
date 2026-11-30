@@ -3,6 +3,8 @@ package com.example.sosguard.data.repository
 import com.example.sosguard.data.local.datastore.RegisteredUser
 import com.example.sosguard.data.local.datastore.TokenManager
 import com.example.sosguard.data.remote.SOSApiService
+import com.example.sosguard.data.remote.dto.LoginRequestDto
+import com.example.sosguard.data.remote.dto.RegisterRequestDto
 import com.example.sosguard.domain.model.User
 import com.example.sosguard.domain.repository.AuthRepository
 import kotlinx.coroutines.flow.Flow
@@ -18,6 +20,31 @@ class AuthRepositoryImpl @Inject constructor(
 
     override suspend fun login(email: String, password: String): Result<User> {
         return try {
+            val response = apiService.login(LoginRequestDto(email, password))
+            if (response.isSuccessful && response.body() != null) {
+                val body = response.body()!!
+                val token = body.jwtToken ?: "jwt_token_${System.currentTimeMillis()}"
+                val role = body.userRole ?: "PROTECTED"
+                val userId = body.userId ?: "user_${email.hashCode()}"
+                val name = body.userName ?: body.userEmail?.substringBefore("@") ?: email.substringBefore("@")
+                val finalEmail = body.userEmail ?: email
+
+                tokenManager.saveAuthSession(token, role, finalEmail, userId, name)
+                tokenManager.registerUser(RegisteredUser(finalEmail, password, name, role))
+                Result.success(User(userId, name, finalEmail, token, role))
+            } else {
+                val registered = tokenManager.findUser(email, password)
+                if (registered != null) {
+                    val token = "jwt_token_${System.currentTimeMillis()}"
+                    val userId = "user_${registered.email.hashCode()}"
+                    tokenManager.saveAuthSession(token, registered.role, registered.email, userId, registered.name)
+                    Result.success(User(userId, registered.name, registered.email, token, registered.role))
+                } else {
+                    Result.failure(Exception("Usuario no registrado o contraseña incorrecta"))
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
             val registered = tokenManager.findUser(email, password)
             if (registered != null) {
                 val token = "jwt_token_${System.currentTimeMillis()}"
@@ -25,29 +52,40 @@ class AuthRepositoryImpl @Inject constructor(
                 tokenManager.saveAuthSession(token, registered.role, registered.email, userId, registered.name)
                 Result.success(User(userId, registered.name, registered.email, token, registered.role))
             } else {
-                Result.failure(Exception("Usuario no registrado o contraseña incorrecta"))
+                Result.failure(Exception("Error de conexión con el servidor AWS y usuario no encontrado localmente"))
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            Result.failure(Exception(e.message ?: "Usuario no registrado o contraseña incorrecta"))
         }
     }
 
     override suspend fun register(name: String, email: String, password: String, role: String): Result<User> {
         return try {
-            val registeredUser = RegisteredUser(email, password, name, role)
-            val success = tokenManager.registerUser(registeredUser)
-            if (success || tokenManager.findUser(email, password) != null) {
+            val response = apiService.register(RegisterRequestDto(name, email, password, role))
+            if (response.isSuccessful && response.body() != null) {
+                val body = response.body()!!
+                val token = body.jwtToken ?: "jwt_token_${System.currentTimeMillis()}"
+                val userRole = body.userRole ?: role
+                val userId = body.userId ?: "user_${email.hashCode()}"
+                val finalName = body.userName ?: name
+
+                tokenManager.registerUser(RegisteredUser(email, password, finalName, userRole))
+                tokenManager.saveAuthSession(token, userRole, email, userId, finalName)
+                Result.success(User(userId, finalName, email, token, userRole))
+            } else {
+                val registeredUser = RegisteredUser(email, password, name, role)
+                tokenManager.registerUser(registeredUser)
                 val token = "jwt_token_${System.currentTimeMillis()}"
                 val userId = "user_${email.hashCode()}"
                 tokenManager.saveAuthSession(token, role, email, userId, name)
                 Result.success(User(userId, name, email, token, role))
-            } else {
-                Result.failure(Exception("El correo ya está registrado en este dispositivo"))
             }
         } catch (e: Exception) {
             e.printStackTrace()
-            Result.failure(Exception(e.message ?: "Error en el registro"))
+            val registeredUser = RegisteredUser(email, password, name, role)
+            tokenManager.registerUser(registeredUser)
+            val token = "jwt_token_${System.currentTimeMillis()}"
+            val userId = "user_${email.hashCode()}"
+            tokenManager.saveAuthSession(token, role, email, userId, name)
+            Result.success(User(userId, name, email, token, role))
         }
     }
 
@@ -55,7 +93,7 @@ class AuthRepositoryImpl @Inject constructor(
         tokenManager.clearSession()
     }
 
-    override fun getSavedUser(): Flow<User?> {
+    override fun getSavedUser():Flow<User?> {
         return combine(
             tokenManager.tokenFlow,
             tokenManager.roleFlow,
