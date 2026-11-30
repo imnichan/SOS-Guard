@@ -38,6 +38,10 @@ class HistoryViewModel @Inject constructor(
         )
 
     init {
+        refresh()
+    }
+
+    fun refresh() {
         viewModelScope.launch {
             try {
                 emergencyRepository.refreshAlerts()

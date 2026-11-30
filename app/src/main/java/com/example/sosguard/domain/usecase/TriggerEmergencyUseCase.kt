@@ -1,6 +1,8 @@
 package com.example.sosguard.domain.usecase
 
+import com.example.sosguard.data.dto.toDomain
 import com.example.sosguard.data.local.ContactLocalDataSource
+import com.example.sosguard.data.remote.SOSApiService
 import com.example.sosguard.domain.model.EmergencyAlert
 import com.example.sosguard.domain.repository.AuthRepository
 import com.example.sosguard.domain.repository.EmergencyRepository
@@ -15,7 +17,8 @@ class TriggerEmergencyUseCase @Inject constructor(
     private val emergencyRepository: EmergencyRepository,
     private val hardwareRepository: HardwareRepository,
     private val authRepository: AuthRepository,
-    private val contactLocalDataSource: ContactLocalDataSource
+    private val contactLocalDataSource: ContactLocalDataSource,
+    private val apiService: SOSApiService
 ) {
     suspend operator fun invoke(message: String = "Alerta SOS Activada"): EmergencyAlert = withContext(Dispatchers.IO) {
         try {
@@ -36,11 +39,25 @@ class TriggerEmergencyUseCase @Inject constructor(
             val senderName = user?.name.takeUnless { it.isNullOrBlank() } ?: "Usuario Protegido"
             val senderEmail = user?.email.takeUnless { it.isNullOrBlank() } ?: "usuario@sosguard.app"
 
-            val contacts = try {
+            var contacts = try {
                 contactLocalDataSource.getContacts(senderEmail).firstOrNull() ?: emptyList()
             } catch (e: Exception) {
                 emptyList()
             }
+
+            if (contacts.isEmpty()) {
+                try {
+                    val remoteContacts = apiService.getEmergencyContacts()
+                    val domainContacts = remoteContacts.map { it.toDomain() }
+                    for (c in domainContacts) {
+                        contactLocalDataSource.addContact(senderEmail, c)
+                    }
+                    contacts = domainContacts
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            }
+
             val authorizedContactEmails = contacts.flatMap { listOf(it.email, it.phoneNumber) }.joinToString(",")
 
             val alert = EmergencyAlert(

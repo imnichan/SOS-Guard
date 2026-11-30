@@ -11,7 +11,9 @@ import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.Path
 
 interface SOSApiService {
 
@@ -31,7 +33,18 @@ interface SOSApiService {
     ): Response<EmergencyAlertDto>
 
     @GET("alerts")
-    suspend fun getAlertsRaw(): ResponseBody
+    suspend fun getAlertsRawResponse(): Response<ResponseBody>
+
+    @PATCH("alerts/{id}/attend")
+    suspend fun markAlertAsAttended(
+        @Path("id") alertId: String
+    ): Response<ResponseBody>
+
+    @PATCH("alerts/{id}")
+    suspend fun updateAlertStatus(
+        @Path("id") alertId: String,
+        @Body body: Map<String, String>
+    ): Response<ResponseBody>
 
     @GET("alerts")
     suspend fun getActiveAlerts(): List<EmergencyAlertDto> {

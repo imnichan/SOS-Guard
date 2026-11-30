@@ -20,6 +20,9 @@ interface EmergencyDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insertAlerts(alerts: List<EmergencyAlertEntity>)
 
+    @Query("UPDATE emergency_alerts SET status = :status WHERE id = :id")
+    fun updateStatus(id: String, status: String)
+
     @Query("DELETE FROM emergency_alerts")
     fun clearAlerts(): Int
 }

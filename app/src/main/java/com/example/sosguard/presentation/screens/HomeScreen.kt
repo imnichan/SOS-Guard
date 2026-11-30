@@ -365,9 +365,9 @@ fun HomeScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Status indicator requested in point 4
+                // Clean UI without technical debug texts
                 Text(
-                    text = "Cuenta: ${currentUser?.email ?: "Sin sesión"} • Alertas sincronizadas: ${alertsFeed.size}",
+                    text = "Centro de Respuestas SOS • Conectado como ${currentUser?.email ?: ""}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -391,10 +391,16 @@ fun HomeScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(alertsFeed, key = { it.id }) { alert ->
-                            ContactAlertFeedItem(alert = alert, onOpenMap = { url ->
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                context.startActivity(intent)
-                            })
+                            ContactAlertFeedItem(
+                                alert = alert,
+                                onOpenMap = { url ->
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                    context.startActivity(intent)
+                                },
+                                onMarkAttended = { alertId ->
+                                    homeViewModel.markAlertAsAttended(alertId)
+                                }
+                            )
                         }
                     }
                 }
@@ -415,7 +421,8 @@ fun HomeScreen(
 @Composable
 fun ContactAlertFeedItem(
     alert: EmergencyAlert,
-    onOpenMap: (String) -> Unit
+    onOpenMap: (String) -> Unit,
+    onMarkAttended: (String) -> Unit
 ) {
     val dateFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
     val formattedDate = dateFormat.format(Date(alert.timestamp))
@@ -524,19 +531,40 @@ fun ContactAlertFeedItem(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                if (alert.mapsUrl.isNotEmpty()) {
-                    Button(
-                        onClick = {
-                            val uri = Uri.parse("geo:${alert.latitude},${alert.longitude}?q=${alert.latitude},${alert.longitude}(Alerta)")
-                            onOpenMap(uri.toString())
-                        },
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary),
-                        modifier = Modifier.height(36.dp)
-                    ) {
-                        Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Ver en Google Maps", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (isActive) {
+                        Button(
+                            onClick = { onMarkAttended(alert.id) },
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(containerColor = SafeGreen),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Text(
+                                text = "Marcar como Atendida",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+
+                    if (alert.mapsUrl.isNotEmpty()) {
+                        Button(
+                            onClick = {
+                                val uri = Uri.parse("geo:${alert.latitude},${alert.longitude}?q=${alert.latitude},${alert.longitude}(Alerta)")
+                                onOpenMap(uri.toString())
+                            },
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Ver mapa",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
                     }
                 }
             }

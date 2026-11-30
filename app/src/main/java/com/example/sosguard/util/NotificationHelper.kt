@@ -6,7 +6,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.example.sosguard.MainActivity
 import com.example.sosguard.domain.model.EmergencyAlert
@@ -19,7 +21,7 @@ import javax.inject.Singleton
 class NotificationHelper @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
-    private val channelId = "sos_emergency_channel_v2"
+    private val channelId = "sos_emergency_channel_v3"
 
     init {
         createNotificationChannel()
@@ -29,20 +31,30 @@ class NotificationHelper @Inject constructor(
         val name = "Emergencias SOS Críticas"
         val descriptionText = "Notificaciones de alta prioridad para contactos de respuesta"
         val importance = NotificationManager.IMPORTANCE_HIGH
-        val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
 
         val channel = NotificationChannel(channelId, name, importance).apply {
             description = descriptionText
             enableVibration(true)
-            setSound(sound, null)
+            vibrationPattern = longArrayOf(0, 500, 250, 500, 250, 500)
+            setSound(sound, audioAttributes)
+            lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
         }
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        val notificationManager =
+            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         notificationManager.createNotificationChannel(channel)
     }
 
     fun showEmergencyNotification(alert: EmergencyAlert) {
         val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
@@ -51,7 +63,8 @@ class NotificationHelper @Inject constructor(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
 
         val title = "🚨 ALERTA SOS DE ${alert.senderName.uppercase()}"
         val latStr = String.format(Locale.getDefault(), "%.4f", alert.latitude)
@@ -66,13 +79,19 @@ class NotificationHelper @Inject constructor(
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setSound(sound)
+            .setVibrate(longArrayOf(0, 500, 250, 500, 250, 500))
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
 
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify(alert.id.hashCode(), builder.build())
+        val notificationManager =
+            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        try {
+            Log.d("SOS_NOTIFY", "Disparando notificación ID=${alert.id} de ${alert.senderName}")
+            notificationManager.notify(alert.id.hashCode(), builder.build())
+        } catch (e: SecurityException) {
+            Log.e("SOS_NOTIFY", "Sin permiso POST_NOTIFICATIONS en el teléfono", e)
+        }
     }
 
     fun showEmergencyNotification(title: String, message: String, alertId: String) {
