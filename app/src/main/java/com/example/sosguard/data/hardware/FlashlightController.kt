@@ -22,14 +22,18 @@ class FlashlightController @Inject constructor(
 ) {
 
     private val cameraManager =
-        context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-    private val cameraId: String? = try {
-        cameraManager.cameraIdList.firstOrNull { id ->
-            val characteristics = cameraManager.getCameraCharacteristics(id)
-            characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+        context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+
+    private val cameraId: String? by lazy {
+        try {
+            cameraManager?.cameraIdList?.firstOrNull { id ->
+                val characteristics = cameraManager.getCameraCharacteristics(id)
+                characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
         }
-    } catch (e: Exception) {
-        null
     }
 
     private val _isTorchOn = MutableStateFlow(false)
@@ -39,12 +43,13 @@ class FlashlightController @Inject constructor(
     val isSosFlashing: StateFlow<Boolean> = _isSosFlashing.asStateFlow()
 
     private var flashingJob: Job? = null
-    private val scope = CoroutineScope(Dispatchers.Main)
+    private val scope = CoroutineScope(Dispatchers.Default)
 
     fun setTorch(enabled: Boolean) {
+        val manager = cameraManager ?: return
         val id = cameraId ?: return
         try {
-            cameraManager.setTorchMode(id, enabled)
+            manager.setTorchMode(id, enabled)
             _isTorchOn.value = enabled
         } catch (e: Exception) {
             e.printStackTrace()
@@ -54,8 +59,11 @@ class FlashlightController @Inject constructor(
 
     fun startSosFlashing() {
         if (_isSosFlashing.value) return
+        if (cameraId == null) return
+
         _isSosFlashing.value = true
 
+        flashingJob?.cancel()
         flashingJob = scope.launch {
             try {
                 while (isActive && _isSosFlashing.value) {
@@ -83,6 +91,8 @@ class FlashlightController @Inject constructor(
                     }
                     delay(1200)
                 }
+            } catch (e: Exception) {
+                e.printStackTrace()
             } finally {
                 setTorch(false)
                 _isSosFlashing.value = false
@@ -94,7 +104,9 @@ class FlashlightController @Inject constructor(
         _isSosFlashing.value = false
         flashingJob?.cancel()
         flashingJob = null
-        setTorch(false)
+        scope.launch {
+            setTorch(false)
+        }
     }
 
     fun toggleTorch() {

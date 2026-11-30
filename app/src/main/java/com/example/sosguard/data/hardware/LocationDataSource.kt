@@ -13,6 +13,7 @@ import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.android.gms.tasks.Task
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -48,32 +49,34 @@ class LocationDataSource @Inject constructor(
     suspend fun getCurrentLocation(): LocationData? {
         if (!hasLocationPermission()) return null
 
-        return try {
-            val cancellationTokenSource = CancellationTokenSource()
-            val location: Location? = fusedLocationClient.getCurrentLocation(
-                Priority.PRIORITY_HIGH_ACCURACY,
-                cancellationTokenSource.token
-            ).awaitTask()
+        return withTimeoutOrNull(3000L) {
+            try {
+                val cancellationTokenSource = CancellationTokenSource()
+                val location: Location? = fusedLocationClient.getCurrentLocation(
+                    Priority.PRIORITY_HIGH_ACCURACY,
+                    cancellationTokenSource.token
+                ).awaitTask()
 
-            if (location != null) {
-                LocationData(
-                    latitude = location.latitude,
-                    longitude = location.longitude,
-                    mapsUrl = generateGoogleMapsUrl(location.latitude, location.longitude)
-                )
-            } else {
-                val lastLocation: Location? = fusedLocationClient.lastLocation.awaitTask()
-                lastLocation?.let {
+                if (location != null) {
                     LocationData(
-                        latitude = it.latitude,
-                        longitude = it.longitude,
-                        mapsUrl = generateGoogleMapsUrl(it.latitude, it.longitude)
+                        latitude = location.latitude,
+                        longitude = location.longitude,
+                        mapsUrl = generateGoogleMapsUrl(location.latitude, location.longitude)
                     )
+                } else {
+                    val lastLocation: Location? = fusedLocationClient.lastLocation.awaitTask()
+                    lastLocation?.let {
+                        LocationData(
+                            latitude = it.latitude,
+                            longitude = it.longitude,
+                            mapsUrl = generateGoogleMapsUrl(it.latitude, it.longitude)
+                        )
+                    }
                 }
+            } catch (e: Exception) {
+                e.printStackTrace()
+                null
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            null
         }
     }
 

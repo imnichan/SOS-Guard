@@ -3,14 +3,16 @@ package com.example.sosguard.domain.usecase
 import com.example.sosguard.domain.model.EmergencyAlert
 import com.example.sosguard.domain.repository.EmergencyRepository
 import com.example.sosguard.domain.repository.HardwareRepository
-import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.UUID
+import javax.inject.Inject
 
 class TriggerEmergencyUseCase @Inject constructor(
     private val emergencyRepository: EmergencyRepository,
     private val hardwareRepository: HardwareRepository
 ) {
-    suspend operator fun invoke(message: String = "Alerta SOS Activada"): EmergencyAlert {
+    suspend operator fun invoke(message: String = "Alerta SOS Activada"): EmergencyAlert = withContext(Dispatchers.IO) {
         val location = hardwareRepository.getCurrentLocation()
         val latitude = location?.latitude ?: 0.0
         val longitude = location?.longitude ?: 0.0
@@ -29,6 +31,6 @@ class TriggerEmergencyUseCase @Inject constructor(
         hardwareRepository.startSosFlashing()
         emergencyRepository.sendEmergencyAlert(alert)
 
-        return alert
+        return@withContext alert
     }
 }
